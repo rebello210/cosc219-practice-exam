@@ -102,6 +102,38 @@
   .filters { margin: 22px 0 12px; }
   .filters button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 
+  /* home extras */
+  .eyebrow { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); font-weight: 700; margin-bottom: 6px; }
+  .pick-label { font-size: 13px; color: var(--muted); margin: 14px 0 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 14px; padding: 5px 12px; border-radius: 99px; }
+  .chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .linkbtn { border: none; background: none; color: var(--muted); padding: 0; font-size: 13px; text-decoration: underline; }
+  #mastery { margin-top: 18px; }
+  #mastery:empty { display: none; }
+
+  /* practice */
+  .practice { max-width: 760px; margin: 0 auto; }
+  .pbar { height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; margin-bottom: 18px; }
+  .pbar div { height: 100%; background: var(--accent); transition: width .25s; }
+  .pmeta { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .pmeta .tag { margin-left: 0; }
+  .tag.again { color: var(--flag); border-color: var(--flag); }
+  .pq { font-size: 18px; margin: 0 0 8px; }
+  .popts { display: grid; gap: 8px; margin-top: 16px; }
+  .popt { text-align: left; display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; font-size: 16px; }
+  .popt .k { font-weight: 700; color: var(--muted); min-width: 18px; }
+  .popt:disabled { cursor: default; opacity: 1; }
+  .popt.correct { border-color: var(--ok); background: var(--ok-soft); }
+  .popt.chosen-wrong { border-color: var(--bad); background: var(--bad-soft); }
+  .popt.dim { opacity: .55; }
+  .pfeed { margin-top: 16px; padding: 12px 14px; border-radius: 8px; background: var(--code); }
+  .pfeed b.ok { color: var(--ok); } .pfeed b.bad { color: var(--bad); }
+  .pnext { margin-top: 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .hint { font-size: 13px; color: var(--muted); }
+  .missed { margin: 14px 0 0; padding-left: 20px; }
+  .missed li { margin-bottom: 6px; }
+
   @media (max-width: 820px) {
     .exam { grid-template-columns: 1fr; }
     aside.nav { position: static; }
@@ -113,7 +145,9 @@
 <body>
 <header class="top">
   <div class="in">
+    <button id="homeBtn" class="hidden" title="Back to the start page">← Home</button>
     <h1>COSC 219 · Practice Final</h1>
+    <span id="pStat" class="pill hidden"></span>
     <span id="progress" class="pill hidden"></span>
     <span id="timer" class="pill hidden"></span>
   </div>
@@ -121,7 +155,9 @@
 
 <main class="wrap">
   <!-- START -->
-  <div id="startView" class="start card">
+  <div id="startView" class="start">
+  <div class="card">
+    <div class="eyebrow">Mode 1 · Full exam</div>
     <h2>COSC 219 — Practice Final Exam</h2>
     <p class="sub">Client-side Web Systems · Okanagan College</p>
     <dl class="facts">
@@ -132,9 +168,40 @@
     </dl>
     <div class="row">
       <button id="startBtn" class="primary">Start exam</button>
-      <label class="check"><input type="checkbox" id="useTimer" checked> 90-minute timer</label>
+      <button id="newAttemptBtn" class="hidden">Start a new attempt</button>
+      <label class="check" id="timerOpt"><input type="checkbox" id="useTimer" checked> 90-minute timer</label>
     </div>
     <p class="note">This is an <b>unofficial</b> practice exam written for studying, in the same format as the real final described in the instructor's Lecture 21 review. It is not the real exam. Your answers are saved in this browser only, so you can close the tab and come back.</p>
+  </div>
+
+  <div class="card" style="margin-top:20px">
+    <div class="eyebrow">Mode 2 · Practice by topic</div>
+    <h2>Question bank</h2>
+    <p class="sub" id="bankSub"></p>
+    <div class="pick-label">Sections</div>
+    <div class="chips" id="secChips"></div>
+    <div class="pick-label">Question type</div>
+    <div class="chips" id="typeChips"></div>
+    <div class="row" style="margin-top:14px">
+      <label class="check"><input type="checkbox" id="optMissed"> Only questions I've missed before</label>
+      <label class="check"><input type="checkbox" id="optShuffle" checked> Shuffle answer options</label>
+    </div>
+    <div class="row" style="margin-top:16px">
+      <button id="pStartBtn" class="primary">Start practice</button>
+      <button id="pResumeBtn" class="hidden">Continue round</button>
+      <span id="pCount" style="color:var(--muted);font-size:15px"></span>
+    </div>
+    <div id="mastery" class="bars"></div>
+    <div class="row" style="margin-top:10px"><button id="pResetBtn" class="linkbtn">Reset practice history</button></div>
+    <p class="note">One question at a time: you see right away whether you got it and why. Questions you miss come back a few questions later in the same round.</p>
+  </div>
+  </div>
+
+  <!-- PRACTICE -->
+  <div id="practiceView" class="practice hidden">
+    <div class="pbar"><div id="pFill"></div></div>
+    <div id="pCard" class="card"></div>
+    <div id="pDone" class="card hidden"></div>
   </div>
 
   <!-- EXAM / REVIEW -->
@@ -162,6 +229,28 @@
 </main>
 
 <script src="questions.js"></script>
+<script>
+// Which screen is showing: "home", "exam" or "practice". Shared by both modes.
+window.App = {
+  view: localStorage.getItem("cosc219-view") || "home",
+  renders: [],
+  go(v) {
+    this.view = v;
+    localStorage.setItem("cosc219-view", v);
+    this.paint();
+    window.scrollTo(0, 0);
+  },
+  paint() {
+    document.getElementById("startView").classList.toggle("hidden", this.view !== "home");
+    document.getElementById("homeBtn").classList.toggle("hidden", this.view === "home");
+    this.renders.forEach(f => f());
+  },
+  start() {
+    document.getElementById("homeBtn").onclick = () => this.go("home");
+    this.paint();
+  },
+};
+</script>
 <script>
 (() => {
   const KEY = "cosc219-practice-v1";
@@ -268,10 +357,13 @@
 
   function render() {
     const started = !!st.started;
-    $("startView").classList.toggle("hidden", started);
-    $("examView").classList.toggle("hidden", !started);
-    $("progress").classList.toggle("hidden", !started);
-    if (!started) { $("timer").classList.add("hidden"); return; }
+    const onExam = started && App.view === "exam";
+    $("examView").classList.toggle("hidden", !onExam);
+    $("progress").classList.toggle("hidden", !onExam);
+    $("startBtn").textContent = !started ? "Start exam" : st.submitted ? "See my results" : "Continue exam";
+    $("newAttemptBtn").classList.toggle("hidden", !started);
+    $("timerOpt").classList.toggle("hidden", started);
+    if (!onExam) { $("timer").classList.add("hidden"); return; }
     const graded = !!st.submitted;
     $("resultCard").classList.toggle("hidden", !graded);
     $("filterRow").classList.toggle("hidden", !graded);
@@ -289,7 +381,7 @@
     const el = $("timer");
     if (!st.started || st.submitted || !st.timer) { el.classList.add("hidden"); return; }
     const left = Math.max(0, DURATION - Math.floor((Date.now() - st.started) / 1000));
-    el.classList.remove("hidden");
+    el.classList.toggle("hidden", App.view === "practice");
     el.classList.toggle("warn", left < 300);
     el.textContent = left ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left` : "Time's up";
     if (!left) submit(true);
@@ -309,16 +401,20 @@
   }
 
   // ---------- events ----------
-  $("startBtn").onclick = () => {
+  function begin() {
     st = fresh();
     st.started = Date.now();
     st.timer = $("useTimer").checked;
-    save(); render(); window.scrollTo(0, 0);
+    save(); App.go("exam");
+  }
+  $("startBtn").onclick = () => st.started ? App.go("exam") : begin();
+  $("newAttemptBtn").onclick = () => {
+    if (confirm("Clear your current answers and start a new attempt?")) begin();
   };
   $("submitBtn").onclick = () => submit(false);
   $("retakeBtn").onclick = () => {
     if (!confirm("Clear your answers and start over?")) return;
-    st = fresh(); save(); render(); window.scrollTo(0, 0);
+    begin();
   };
   $("questions").addEventListener("change", e => {
     if (e.target.type !== "radio" || st.submitted) return;
@@ -349,9 +445,12 @@
     if (a && !$("q" + a.dataset.jump)) { st.filter = "all"; save(); render(); }
   });
 
-  render();
+  App.renders.push(render);
   iv = setInterval(tick, 1000);
 })();
 </script>
+<script src="bank.js"></script>
+<script src="practice.js"></script>
+<script>App.start();</script>
 </body>
 </html>
